@@ -70,20 +70,6 @@ if ($smokeping_action === 'thold_preview' || $smokeping_action === 'thold_create
 		exit;
 	}
 
-	$smokeping_alerts = array();
-
-	try {
-		$smokeping_root   = (new \Somethingwithproof\Smokeping\SmokepingConfigParser())->parseFile($smokeping_settings->configFile);
-		$smokeping_alerts = \Somethingwithproof\Smokeping\TholdTranslator::parseAlerts($smokeping_root);
-	} catch (\Somethingwithproof\Smokeping\SmokepingConfigError $e) {
-		$smokeping_alerts = array();
-		raise_message(
-			'smokeping_thold_config',
-			html_escape(sprintf('Cannot read SmokePing alerts from %s: %s', $smokeping_settings->configFile, $e->getMessage())),
-			MESSAGE_LEVEL_ERROR
-		);
-	}
-
 	$smokeping_poller_interval = (int) read_config_option('poller_interval');
 
 	if ($smokeping_poller_interval < 1) {
@@ -98,16 +84,13 @@ if ($smokeping_action === 'thold_preview' || $smokeping_action === 'thold_create
 			exit;
 		}
 
-		$smokeping_result = $smokeping_generator->apply($smokeping_target, $smokeping_alerts);
-		$smokeping_msgs   = array();
+		$smokeping_result = $smokeping_generator->applyFromFile($smokeping_target, $smokeping_settings->configFile);
 
-		foreach ($smokeping_result['created'] as $smokeping_item) {
-			$smokeping_msgs[] = sprintf('Created Thold #%d (%s)', $smokeping_item['thold_id'], $smokeping_item['name']);
+		if ($smokeping_result['error'] !== '') {
+			raise_message('smokeping_thold_config', html_escape($smokeping_result['error']), MESSAGE_LEVEL_ERROR);
 		}
 
-		foreach ($smokeping_result['skipped'] as $smokeping_skip) {
-			$smokeping_msgs[] = 'Skipped: ' . $smokeping_skip;
-		}
+		$smokeping_msgs = \Somethingwithproof\Smokeping\TholdGenerator::outcomeMessages($smokeping_result);
 
 		if ($smokeping_msgs !== array()) {
 			raise_message('smokeping_thold', implode('<br>', array_map('html_escape', $smokeping_msgs)), $smokeping_result['created'] !== array() ? MESSAGE_LEVEL_INFO : MESSAGE_LEVEL_WARN);
@@ -118,7 +101,7 @@ if ($smokeping_action === 'thold_preview' || $smokeping_action === 'thold_create
 	}
 
 	top_header();
-	$smokeping_page->renderTholdPreview($smokeping_generator->preview($smokeping_target, $smokeping_alerts));
+	$smokeping_page->renderTholdPreview($smokeping_generator->previewFromFile($smokeping_target, $smokeping_settings->configFile));
 	bottom_footer();
 	exit;
 }
